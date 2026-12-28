@@ -32,7 +32,7 @@ const QUALITY_KEYS: Record<Quality, Key> = { hd: "q.hd", normal: "q.normal", low
 
 type Pop = "sender" | "thema" | "titel" | "dauer" | "zeit" | "syntax" | null;
 
-/** MediathekViewWeb's search syntax, understood by the backend (mtdl_web/query.py); a click adds the example. */
+/** MediathekViewWeb's search syntax plus exclusions, understood by the backend (mtdl_web/query.py); a click adds the example. */
 const SYNTAX: { example: string; label: Key; description?: true }[] = [
   { example: "!ard", label: "search.syntax.channel" },
   { example: "#tatort", label: "search.syntax.topic" },
@@ -42,6 +42,8 @@ const SYNTAX: { example: string; label: Key; description?: true }[] = [
   { example: "<10", label: "search.syntax.shorter" },
   { example: "#sturm,der,liebe", label: "search.syntax.all" },
   { example: "!ard !zdf", label: "search.syntax.either" },
+  { example: "-mord", label: "search.syntax.without" },
+  { example: '-"klare sprache"', label: "search.syntax.without_phrase" },
 ];
 
 // -- recent searches: a per-viewer convenience in localStorage ---------------------------------------------------------

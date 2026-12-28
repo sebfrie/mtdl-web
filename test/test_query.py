@@ -12,7 +12,7 @@ from test_downloads import MediaServer, running_app
 from mtdl_web.app import create_app
 from mtdl_web.filmlist.parser import open_filmlist
 from mtdl_web.filmlist.store import FilmStore, match_expression
-from mtdl_web.models import Film
+from mtdl_web.models import Film, Scope
 from mtdl_web.query import Query, parse
 from mtdl_web.text import index_text, search_text
 
@@ -42,9 +42,28 @@ def test_what_the_parser_leaves_out() -> None:
     assert Query().empty and parse("!!").empty is False and not parse(">0").empty
 
 
+def test_exclusions() -> None:
+    assert parse('#tatort -Münster mord -"Klare Sprache" >80') == Query(
+        words=("mord",),
+        topics=(("tatort",),),
+        min_seconds=4800,
+        excluded=("münster",),
+        excluded_phrases=("klare sprache",),
+    )
+    assert parse("-„klare sprache“ mord").excluded_phrases == ("klare sprache",)  # as phones type it
+    assert parse('mord -"klare spr') == Query(words=("mord",), excluded_phrases=("klare spr",))  # still typing
+    # a hyphen inside a word or on its own excludes nothing, neither do empty quotes
+    assert parse('ku-damm nord - süd -"" -" "') == Query(words=("ku-damm", "nord", "-", "süd"))
+
+
 def _has(text: str, words: tuple[str, ...]) -> bool:
     tokens = re.findall(r"[^\W_]+", index_text(text))
     return all(any(t.startswith(w) for t in tokens) for w in re.findall(r"[^\W_]+", search_text(" ".join(words))))
+
+
+def _has_phrase(text: str, phrase: str) -> bool:
+    tokens, wanted = (re.findall(r"[^\W_]+", search_text(t)) for t in (text, phrase))
+    return any(tokens[i : i + len(wanted)] == wanted for i in range(len(tokens)))
 
 
 def _oracle(films: list[Film], text: str) -> set[int]:
@@ -61,6 +80,10 @@ def _oracle(films: list[Film], text: str) -> set[int]:
         if q.min_seconds is not None and (f.duration is None or f.duration < q.min_seconds):
             continue
         if q.max_seconds is not None and (f.duration is None or f.duration > q.max_seconds):
+            continue
+        if any(_has(f"{f.topic} {f.title}", (word,)) for word in q.excluded):
+            continue
+        if any(_has_phrase(field, phrase) for phrase in q.excluded_phrases for field in (f.topic, f.title)):
             continue
         hits.add(f.id)
     return hits
@@ -87,6 +110,15 @@ QUERIES = [
     "gipfeltreffen >25 <31",
     "#phoenix #37,grad",
     "!nonsense",
+    "das gipfeltreffen -dass",
+    'das gipfeltreffen -"das gipfeltreffen"',
+    'gipfeltreffen -"gipfeltreffen das"',
+    "-gipfeltreffen",
+    "!mdr -gipfeltreffen",
+    "#gipfeltreffen -das -phoenix",
+    'werwölfe -"folge 1"',
+    '-"die größten rätsel der geschichte" werwölfe',
+    '#das,gipfeltreffen -"jetzt wird\'s deep" -gesüßte',
 ]
 
 
@@ -106,6 +138,20 @@ def test_selectors_on_the_reference_case(store: FilmStore) -> None:
     assert {f.channel for f in store.search("!arte", limit=100).films} == {"ARTE.DE", "ARTE.FR"}
     assert {f.channel for f in store.search("!arte.de", limit=100).films} == {"ARTE.DE"}
     assert store.search("!nonsense").total == 0
+
+
+def test_what_exclusions_leave_out(store: FilmStore) -> None:
+    def titles(query: str, scope: Scope = "topic_title") -> set[str]:
+        return {f.title for f in store.search(query, scope=scope, limit=1000).films}
+
+    gone = titles("werwölfe") - titles('werwölfe -"folge 1"')
+    assert gone and all(t.startswith("Folge 1:") for t in gone)  # whole words: "Folge 10" stays
+    # the index holds "größten" and "wird's" several times over; the phrase still matches
+    assert titles("größten") and not titles('größten -"größten rätsel"')
+    assert titles("deep") - titles('deep -"wird\'s deep"') == {"Jetzt wird's deep (42)"}
+    # exclusions look where the search looks
+    assert not titles("#gipfeltreffen -gipfeltreffen") and titles("+folge -werwölfe", "title")
+    assert len(titles("gipfeltreffen -sträter", "all")) < len(titles("gipfeltreffen -sträter"))
 
 
 def test_descriptions_need_their_index(tmp_path: Path) -> None:

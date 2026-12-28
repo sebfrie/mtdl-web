@@ -192,6 +192,16 @@ def match_expression(
     return " AND ".join(parts) or None
 
 
+def exclude_expression(q: Query, *, include_description: bool = False, scope: Scope = "topic_title") -> str | None:
+    """FTS5 query for the films the exclusions leave out: a word excludes what it would find, a phrase only its whole
+    words in a row. The index holds some words several times (``index_text``), so a phrase is spelled the same way.
+    None without exclusions."""
+    # shortcut: a phrase needs "ß" and apostrophes as in the title, when "ss" for "ß" has to work check the text too
+    phrases = (" ".join(_WORD.findall(index_text(phrase))) for phrase in q.excluded_phrases)
+    found = [words for word in q.excluded if (words := _all_of((word,)))] + [f'"{p}"' for p in phrases if p]
+    return f"{_COLUMNS_FOR['all' if include_description else scope]} : ({' OR '.join(found)})" if found else None
+
+
 def _folded_words(text: str) -> list[str]:
     """Words as the index holds them (``search_text``)."""
     return _WORD.findall(search_text(text))
@@ -430,6 +440,9 @@ class FilmStore:
             raise ValueError("descriptions are not indexed (MTDL_INDEX_DESCRIPTION is off)")
         expression = match_expression(q, include_description=include_description, scope=scope)
         where, params = self._conditions(q)
+        if excluded := exclude_expression(q, include_description=include_description, scope=scope):
+            where.append("film.pk NOT IN (SELECT rowid FROM film_fts WHERE film_fts MATCH ?)")
+            params.append(excluded)
         order = " ORDER BY film.timestamp DESC NULLS LAST, film.id LIMIT ? OFFSET ?"
         if expression is None and not where:
             rows = self._read.all(_SELECT + order, (limit, offset))

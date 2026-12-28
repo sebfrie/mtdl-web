@@ -5,12 +5,18 @@
 selector twice means either (``!ard !zdf``); everything else must match together. Free words search topic and title,
 only the title once a topic selector is given (as MediathekViewWeb does). Case does not matter. Every word counts
 as a word prefix, like the free words. Both sources understand the syntax, so subscriptions may use it too.
+
+Not in MediathekViewWeb: ``-mord`` leaves out what ``mord`` finds in topic or title (also with a topic selector),
+``-"klare sprache"`` only these whole words in this order.
 """
 
 import math
+import re
 from dataclasses import dataclass, fields
 
 SELECTORS = {"!": "channels", "#": "topics", "+": "titles", "*": "descriptions"}
+# An exclusion starts a word ("Ku-Damm" and "Nord - Süd" are none). Phones type „…“; an open quote runs to the end.
+_EXCLUSION = re.compile(r'(?<!\S)-(?:["„“”]([^"„“”]*)["„“”]?|(\S+))')
 MAX_MINUTES = 100_000  # longer than any broadcast; keeps the bound inside SQLite integers
 
 
@@ -24,6 +30,8 @@ class Query:
     descriptions: tuple[tuple[str, ...], ...] = ()
     min_seconds: int | None = None
     max_seconds: int | None = None
+    excluded: tuple[str, ...] = ()
+    excluded_phrases: tuple[str, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -42,7 +50,9 @@ def parse(text: str) -> Query:
     words: list[str] = []
     groups: dict[str, list[tuple[str, ...]]] = {name: [] for name in SELECTORS.values()}
     bounds: dict[str, int | None] = {">": None, "<": None}
-    for token in text.lower().split():
+    text = text.lower()
+    exclusions = _EXCLUSION.findall(text)
+    for token in _EXCLUSION.sub(" ", text).split():
         if field := SELECTORS.get(token[0]):
             if parts := tuple(p for p in token[1:].split(",") if p):
                 groups[field].append(parts)
@@ -59,4 +69,6 @@ def parse(text: str) -> Query:
         descriptions=tuple(groups["descriptions"]),
         min_seconds=bounds[">"],
         max_seconds=bounds["<"],
+        excluded=tuple(word for _, word in exclusions if word),
+        excluded_phrases=tuple(phrase for phrase, _ in exclusions if phrase.strip()),
     )

@@ -24,10 +24,18 @@ Beispiele zum Einfügen.
 | `*` | Beschreibung | `*berlin` |
 | `>` | mindestens so viele Minuten | `>80` |
 | `<` | höchstens so viele Minuten | `<10` |
+| `-` | ohne dieses Wort | `-mord` |
+| `-"…"` | ohne genau diese Wörter | `-"klare sprache"` |
 
 Verschiedene Angaben gelten zusammen. Wörter hinter einer Angabe, mit Kommas verbunden, müssen alle vorkommen
 (`#sturm,der,liebe`). Dieselbe Angabe zweimal heißt „eines von beiden“ (`!ard !zdf`). Mit einer `#`-Angabe suchen
 freie Wörter nur noch im Titel. Abos verstehen dieselbe Syntax.
+
+Ausschlüsse mit `-` gibt es nur in mtdl-web, nicht in MediathekViewWeb. `-mord` lässt alles weg, was `mord` in Thema
+oder Titel fände, also auch „Mordkommission“. In Anführungszeichen zählen nur ganze Wörter, direkt hintereinander:
+`-"folge 1"` schließt „Folge 1“ aus, „Folge 10“ nicht. ß und Apostrophe gehören dort geschrieben wie im Titel. Mehrere
+Ausschlüsse gelten zusammen (`#tatort -münster -wien`). Durchsucht die Suche auch Beschreibungen, gilt das ebenso für
+Ausschlüsse. Mit den übrigen Angaben lässt sich `-` nicht verbinden: `-!ard` schließt keinen Sender aus.
 
 ## Filter
 
