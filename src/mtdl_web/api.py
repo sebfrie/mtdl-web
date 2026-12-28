@@ -605,9 +605,9 @@ async def get_search(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> SearchOut:
     """``q`` understands the MediathekViewWeb syntax: ``!sender``, ``#thema``, ``+titel``, ``*beschreibung``,
-    ``>minuten``, ``<minuten``, commas join words that must all occur; ``-wort`` and
-    ``-"zwei wörter"`` exclude, also with a selector (``-!sender``, ``-#"zwei wörter"``). ``scope`` all (or
-    ``description``) also searches descriptions; ``status`` adds what mtdl-web knows per hit."""
+    ``>minuten``, ``<minuten``, commas join words that must all occur; ``"zwei wörter"`` and
+    ``#"zwei wörter"`` are whole words in a row; ``-`` before any part excludes (``-wort``, ``-!sender``, ``->80``).
+    ``scope`` all (or ``description``) also searches descriptions; ``status`` adds what mtdl-web knows per hit."""
     chosen = rt.source()
     if (description or scope == "all" or parse_query(q).needs_descriptions) and not chosen.description_search:
         raise HTTPException(400, detail={"code": "description_search_unavailable"})

@@ -24,26 +24,33 @@ Beispiele zum Einfügen.
 | `*` | Beschreibung | `*berlin` |
 | `>` | mindestens so viele Minuten | `>80` |
 | `<` | höchstens so viele Minuten | `<10` |
-| `-` | ohne dieses Wort | `-mord` |
-| `-"…"` | ohne genau diese Wörter | `-"klare sprache"` |
-| `-!` | ohne diesen Sender | `-!ard` |
-| `-#` | ohne dieses Thema | `-#tatort` |
-| `-+` | ohne dieses Wort im Titel | `-+mord` |
-| `-*` | ohne dieses Wort in der Beschreibung | `-*berlin` |
+| `"…"` | genau diese Wörter | `"rote rosen"`, `#"rote rosen"` |
+| `-` | Ausschluss, vor einem Wort oder jeder anderen Angabe | `-mord`, `-!ard`, `-"rote rosen"` |
 
 Verschiedene Angaben gelten zusammen. Wörter hinter einer Angabe, mit Kommas verbunden, müssen alle vorkommen
 (`#sturm,der,liebe`). Dieselbe Angabe zweimal heißt „eines von beiden“ (`!ard !zdf`). Mit einer `#`-Angabe suchen
 freie Wörter nur noch im Titel. Abos verstehen dieselbe Syntax.
 
-Ausschlüsse mit `-` gibt es nur in mtdl-web, nicht in MediathekViewWeb. `-mord` lässt alles weg, was `mord` in Thema
-oder Titel fände, also auch „Mordkommission“. In Anführungszeichen zählen nur ganze Wörter, direkt hintereinander:
-`-"folge 1"` schließt „Folge 1“ aus, „Folge 10“ nicht. ß und Apostrophe gehören dort geschrieben wie im Titel. Mehrere
-Ausschlüsse gelten zusammen (`#tatort -münster -wien`). Durchsucht die Suche auch Beschreibungen, gilt das ebenso für
-Ausschlüsse.
+Anführungszeichen und `-` gibt es nur in mtdl-web, nicht in MediathekViewWeb.
 
-Vor `!`, `#`, `+` und `*` schließt `-` aus, was die Angabe fände: `-!zdf` auch ZDFinfo und ZDFneo, `-!"zdf"` nur
-Sender mit dem ganzen Wort. `!zdf -!zdfinfo` sucht bei allen ZDF-Sendern außer ZDFinfo, `-#sturm,der,liebe` und
-`-+"folge 1"` gehen auch. Mit `>` und `<` lässt sich `-` nicht verbinden.
+In **Anführungszeichen** zählen nur ganze Wörter, direkt hintereinander: `"folge 1"` findet „Folge 1“, aber weder
+„Folge 10“ noch „1. Folge“. Das geht auch hinter `!`, `#`, `+` und `*` (`+"folge 1"`). `!"zdf"` findet nur Sender mit
+dem ganzen Wort, `!zdf` auch ZDFinfo und ZDFneo. ß und Apostrophe gehören in Anführungszeichen geschrieben wie im
+Titel.
+
+Ein **Ausschluss** lässt weg, was die Angabe hinter dem `-` fände:
+
+| Beispiel | ohne |
+|---|---|
+| `-mord` | das Wort in Thema oder Titel, auch „Mordkommission“ |
+| `-!zdfinfo` | den Sender |
+| `-#sturm,der,liebe` | Themen mit allen drei Wörtern |
+| `-+"folge 1"` | Titel mit genau diesen Wörtern |
+| `-*berlin` | das Wort in der Beschreibung |
+| `->80`, `-<10` | Sendungen ab 80 Minuten, Sendungen bis 10 Minuten |
+
+Mehrere Ausschlüsse gelten zusammen (`#tatort -münster -wien`). Durchsucht die Suche auch Beschreibungen, gilt das
+ebenso für `-mord`. Sendungen ohne Längenangabe bleiben bei `->80` und `-<10` erhalten, bei `>80` und `<10` fehlen sie.
 
 ## Filter
 

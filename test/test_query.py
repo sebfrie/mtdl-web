@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -35,11 +36,21 @@ def test_the_examples_of_the_mediathekviewweb_help() -> None:
 
 def test_what_the_parser_leaves_out() -> None:
     assert parse("Das Gipfeltreffen") == Query(words=("das", "gipfeltreffen"))
-    # empty selectors and bounds without a number fall away; ",," stays a word without letters (ignored by the search)
-    assert parse("  ! # + * ,, > <abc >1,5 <inf") == Query(words=(",,",), min_seconds=90)
+    # empty selectors, commas alone and bounds without a number fall away
+    assert parse("  ! # + * ,, > <abc >1,5 <inf") == Query(min_seconds=90)
     assert parse(">1e400 <-5").min_seconds is None and parse("<-5").max_seconds is None
     assert parse(">99999999").min_seconds == 100_000 * 60
     assert Query().empty and parse("!!").empty is False and not parse(">0").empty
+
+
+def test_phrases() -> None:
+    assert parse('mord "Rote Rosen" #"Rote Rosen" #tatort !"zdf"') == Query(
+        words=("mord", '"rote rosen"'), topics=(('"rote rosen"',), ("tatort",)), channels=(('"zdf"',),)
+    )
+    assert parse("„rote rosen“ mord") == Query(words=('"rote rosen"', "mord"))  # as phones type it
+    assert parse('mord "rote ros') == Query(words=("mord", '"rote ros"'))  # still typing
+    # quotes inside a word start no phrase, empty ones fall away
+    assert parse('5" film" "" " "') == Query(words=('5"', 'film"'))
 
 
 def test_exclusions() -> None:
@@ -47,51 +58,46 @@ def test_exclusions() -> None:
         words=("mord",),
         topics=(("tatort",),),
         min_seconds=4800,
-        excluded=(("words", "münster"),),
-        excluded_phrases=(("words", "klare sprache"),),
+        excluded=(("words", ("münster",)), ("words", ('"klare sprache"',))),
     )
-    assert parse('!zdf -!ZDFinfo -#sturm,der,liebe -#"Rote Rosen" -!"zdf"') == Query(
+    assert parse('!zdf -!ZDFinfo -#sturm,der,liebe -+"Folge 1" -*berlin') == Query(
         channels=(("zdf",),),
-        excluded=(("channels", "zdfinfo"), ("topics", "sturm,der,liebe")),
-        excluded_phrases=(("topics", "rote rosen"), ("channels", "zdf")),
+        excluded=(
+            ("channels", ("zdfinfo",)),
+            ("topics", ("sturm", "der", "liebe")),
+            ("titles", ('"folge 1"',)),
+            ("descriptions", ("berlin",)),
+        ),
     )
-    assert parse('-+Mord -*berlin -+"Folge 1" -*"im Studio"') == Query(
-        excluded=(("titles", "mord"), ("descriptions", "berlin")),
-        excluded_phrases=(("titles", "folge 1"), ("descriptions", "im studio")),
-    )
-    assert parse("-„klare sprache“ mord").excluded_phrases == (("words", "klare sprache"),)  # as phones type it
-    assert parse('mord -"klare spr') == Query(
-        words=("mord",), excluded_phrases=(("words", "klare spr"),)
-    )  # still typing
-    # a hyphen inside a word or on its own excludes nothing, neither do empty quotes
-    assert parse('ku-damm nord - süd -"" -" "') == Query(words=("ku-damm", "nord", "-", "süd"))
+    assert parse(">20 ->80 -<1,5 ->abc") == Query(min_seconds=1200, excluded_seconds=((">", 4800), ("<", 90)))
+    assert parse("->80 ->60 ->90 -<5 -<10").excluded_seconds == ((">", 3600), ("<", 600))
+    # a hyphen inside a word, after a quote or on its own excludes nothing, neither do empty quotes
+    assert parse('ku-damm nord - süd -"" -" "') == Query(words=("ku-damm", "nord", "süd"))
+    assert parse('das "titanic"-rätsel') == Query(words=("das", '"titanic"', "-rätsel"))
 
 
-def _has(text: str, words: tuple[str, ...]) -> bool:
-    tokens = re.findall(r"[^\W_]+", index_text(text))
-    return all(any(t.startswith(w) for t in tokens) for w in re.findall(r"[^\W_]+", search_text(" ".join(words))))
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", search_text(text))
 
 
-def _has_phrase(text: str, phrase: str) -> bool:
-    tokens, wanted = (re.findall(r"[^\W_]+", search_text(t)) for t in (text, phrase))
-    return any(tokens[i : i + len(wanted)] == wanted for i in range(len(tokens)))
+def _has(texts: tuple[str, ...], words: tuple[str, ...]) -> bool:
+    """Every word starts a word of one of the texts; a phrase stands as it is in one of them."""
+    starts = re.findall(r"[^\W_]+", index_text(" ".join(texts)))
+
+    def has(word: str) -> bool:
+        wanted = _tokens(word)
+        if word.startswith('"'):
+            return any(t[i : i + len(wanted)] == wanted for t in map(_tokens, texts) for i in range(len(t)))
+        return all(any(s.startswith(w) for s in starts) for w in wanted)
+
+    return all(has(word) for word in words)
 
 
 def _oracle(films: list[Film], text: str) -> set[int]:
     """The syntax in plain Python, to cross-check FTS5 and SQL."""
     q = parse(text)
-    fields = (("channel", q.channels), ("topic", q.topics), ("title", q.titles), ("description", q.descriptions))
     hits = set()
     for f in films:
-        free = f.title if q.topics else f"{f.topic} {f.title}"
-        if q.words and not _has(free, q.words):
-            continue
-        if not all(any(_has(getattr(f, field), g) for g in groups) for field, groups in fields if groups):
-            continue
-        if q.min_seconds is not None and (f.duration is None or f.duration < q.min_seconds):
-            continue
-        if q.max_seconds is not None and (f.duration is None or f.duration > q.max_seconds):
-            continue
         places = {
             "words": (f.topic, f.title),
             "channels": (f.channel,),
@@ -99,9 +105,25 @@ def _oracle(films: list[Film], text: str) -> set[int]:
             "titles": (f.title,),
             "descriptions": (f.description,),
         }
-        if any(_has(" ".join(places[at]), (word,)) for at, word in q.excluded):
+        if q.words and not _has(places["titles" if q.topics else "words"], q.words):
             continue
-        if any(_has_phrase(text, phrase) for at, phrase in q.excluded_phrases for text in places[at]):
+        fields = (
+            ("channels", q.channels),
+            ("topics", q.topics),
+            ("titles", q.titles),
+            ("descriptions", q.descriptions),
+        )
+        if not all(any(_has(places[field], g) for g in groups) for field, groups in fields if groups):
+            continue
+        if q.min_seconds is not None and (f.duration is None or f.duration < q.min_seconds):
+            continue
+        if q.max_seconds is not None and (f.duration is None or f.duration > q.max_seconds):
+            continue
+        if any(_has(places[field], words) for field, words in q.excluded):
+            continue
+        if f.duration is not None and any(
+            f.duration >= seconds if bound == ">" else f.duration <= seconds for bound, seconds in q.excluded_seconds
+        ):
             continue
         hits.add(f.id)
     return hits
@@ -149,6 +171,17 @@ QUERIES = [
     "#gipfeltreffen -*sträter",
     'gipfeltreffen -*"torsten sträter" -+best,of',
     "-*sträter -*könig -!zdf",
+    '"das gipfeltreffen"',
+    '"gipfeltreffen das"',
+    '"folge 1" werwölfe',
+    '"rätsel der geschichte" "die größten"',
+    '#"das gipfeltreffen" "best of"',
+    '#"das gipfeltreffen" #werwölfe +"folge 1" +trailer',
+    '!"zdf" !"3sat" gipfeltreffen',
+    '*"torsten sträter" -"das gipfeltreffen"',
+    "gipfeltreffen ->30",
+    "gipfeltreffen >25 -<27 ->31",
+    "-<20 ->25 ->30 -!mdr",
 ]
 
 
@@ -164,7 +197,7 @@ def test_selectors_on_the_reference_case(store: FilmStore) -> None:
     topic = store.search("#das,gipfeltreffen", limit=100).films
     assert len(topic) == 25 and {f.topic for f in topic} == {"Das Gipfeltreffen"}
     numbered = store.search("#das,gipfeltreffen +folge", limit=100).films
-    assert numbered == [f for f in topic if _has(f.title, ("folge",))]
+    assert numbered == [f for f in topic if _has((f.title,), ("folge",))]
     assert {f.channel for f in store.search("!arte", limit=100).films} == {"ARTE.DE", "ARTE.FR"}
     assert {f.channel for f in store.search("!arte.de", limit=100).films} == {"ARTE.DE"}
     assert store.search("!nonsense").total == 0
@@ -182,6 +215,30 @@ def test_what_exclusions_leave_out(store: FilmStore) -> None:
     # exclusions look where the search looks
     assert not titles("#gipfeltreffen -gipfeltreffen") and titles("+folge -werwölfe", "title")
     assert len(titles("gipfeltreffen -sträter", "all")) < len(titles("gipfeltreffen -sträter"))
+
+
+def test_phrases_are_whole_words_in_a_row(store: FilmStore) -> None:
+    def titles(query: str, **options: Any) -> set[str]:
+        return {f.title for f in store.search(query, limit=1000, **options).films}
+
+    first = titles('"folge 1" werwölfe')
+    assert first and all(t.startswith("Folge 1:") for t in first)  # not "Folge 10"
+    assert titles('"das gipfeltreffen"') and not titles('"gipfeltreffen das gipfeltreffen"')
+    assert titles('"wird\'s deep"') == {"Jetzt wird's deep (42)"} and titles('"größten rätsel"')
+    assert (
+        {f.channel for f in store.search('!"zdf"', limit=1000).films}
+        == {"ZDF"}
+        < {f.channel for f in store.search("!zdf", limit=1000).films}
+    )
+    assert store.search('"-" "," !"-" !"zdf"').total == store.search('!"zdf"').total  # nothing to look for
+    assert not titles('"torsten sträter"') and titles('"torsten sträter"', scope="all")
+
+
+def test_durations_can_be_left_out(store: FilmStore, extract_films: list[Film]) -> None:
+    unknown = {f.id for f in extract_films if f.duration is None}
+    assert store.search("->0").total == len(unknown)  # a film of unknown length is not "80 minutes or more"
+    for bound in (">30", "<30"):
+        assert store.search(bound).total + store.search(f"-{bound}").total == len(extract_films)
 
 
 def test_channels_and_topics_can_be_left_out(store: FilmStore) -> None:
