@@ -156,7 +156,7 @@ export const en: Catalog = {
   "search.placeholder": "Search a show, topic or title",
   "search.clear": "Clear the search",
   "search.syntax": "Search syntax",
-  "search.syntax_intro": "As on MediathekViewWeb, plus - for exclusions. A click adds the example to the search.",
+  "search.syntax_intro": "As on MediathekViewWeb, plus - for exclusions, also before !, #, + and *. A click adds the example to the search.",
   "search.syntax.channel": "Channel",
   "search.syntax.topic": "Topic",
   "search.syntax.title": "Title",

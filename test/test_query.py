@@ -55,6 +55,10 @@ def test_exclusions() -> None:
         excluded=(("channels", "zdfinfo"), ("topics", "sturm,der,liebe")),
         excluded_phrases=(("topics", "rote rosen"), ("channels", "zdf")),
     )
+    assert parse('-+Mord -*berlin -+"Folge 1" -*"im Studio"') == Query(
+        excluded=(("titles", "mord"), ("descriptions", "berlin")),
+        excluded_phrases=(("titles", "folge 1"), ("descriptions", "im studio")),
+    )
     assert parse("-„klare sprache“ mord").excluded_phrases == (("words", "klare sprache"),)  # as phones type it
     assert parse('mord -"klare spr') == Query(
         words=("mord",), excluded_phrases=(("words", "klare spr"),)
@@ -88,7 +92,13 @@ def _oracle(films: list[Film], text: str) -> set[int]:
             continue
         if q.max_seconds is not None and (f.duration is None or f.duration > q.max_seconds):
             continue
-        places = {"words": (f.topic, f.title), "channels": (f.channel,), "topics": (f.topic,)}
+        places = {
+            "words": (f.topic, f.title),
+            "channels": (f.channel,),
+            "topics": (f.topic,),
+            "titles": (f.title,),
+            "descriptions": (f.description,),
+        }
         if any(_has(" ".join(places[at]), (word,)) for at, word in q.excluded):
             continue
         if any(_has_phrase(text, phrase) for at, phrase in q.excluded_phrases for text in places[at]):
@@ -134,6 +144,11 @@ QUERIES = [
     "gipfeltreffen -#das,gipfeltreffen -!phoenix",
     'gipfeltreffen -#"das gipfeltreffen"',
     '-#"die größten rätsel der geschichte" werwölfe -folge',
+    "gipfeltreffen -+gipfeltreffen",
+    'werwölfe -+"folge 1" -+spezial',
+    "#gipfeltreffen -*sträter",
+    'gipfeltreffen -*"torsten sträter" -+best,of',
+    "-*sträter -*könig -!zdf",
 ]
 
 
@@ -186,9 +201,23 @@ def test_channels_and_topics_can_be_left_out(store: FilmStore) -> None:
     assert any("Gipfeltreffen" in f.title for f in store.search("-#gipfeltreffen", limit=1000).films)
 
 
-def test_descriptions_need_their_index(tmp_path: Path) -> None:
-    with FilmStore(tmp_path / "films.sqlite", index_description=False) as store, pytest.raises(ValueError):
-        store.search("*sträter")
+def test_titles_and_descriptions_can_be_left_out(store: FilmStore) -> None:
+    show = store.search("#das,gipfeltreffen", limit=1000).films
+    # the topic does not count for the title, nor the title for the description
+    assert store.search("#das,gipfeltreffen -+gipfeltreffen", limit=1000).films == [
+        f for f in show if "gipfeltreffen" not in f.title.lower()
+    ]
+    without = store.search("#das,gipfeltreffen -*sträter", limit=1000).films
+    assert without == [f for f in show if "sträter" not in f.description.lower()] and 0 < len(without) < len(show)
+    assert store.search('#das,gipfeltreffen -*"sträter torsten"').total == len(show)  # the order counts
+
+
+@pytest.mark.parametrize("text", ["*sträter", "-*sträter", '-*"torsten sträter"'])
+def test_descriptions_need_their_index(tmp_path: Path, text: str) -> None:
+    with FilmStore(tmp_path / "films.sqlite", index_description=False) as store:
+        with pytest.raises(ValueError):
+            store.search(text)
+        assert store.search("-!ard -#a -+b -c").total == 0  # the other exclusions work without
 
 
 def test_the_api_and_subscriptions_understand_the_syntax(tmp_path: Path, extract_films: list[Film]) -> None:
@@ -216,8 +245,12 @@ def test_subscriptions_check_their_query_before_anything_is_saved(tmp_path: Path
         background=False,
     )
     with TestClient(app) as api:
-        draft = {"name": "Tatort Münster", "query": "#tatort *münster", "conditions": []}
-        preview = api.post("/api/v1/subscriptions/preview", json=draft)
-        assert (preview.status_code, preview.json()["detail"]["code"]) == (400, "description_search_unavailable")
-        assert api.post("/api/v1/subscriptions", json={**draft, "skip_existing": True}).status_code == 400
+        for query in ("#tatort *münster", "#tatort -*münster"):
+            draft: dict[str, object] = {"name": "Tatort Münster", "query": query, "conditions": []}
+            for answer in (
+                api.post("/api/v1/subscriptions/preview", json=draft),
+                api.post("/api/v1/subscriptions", json={**draft, "skip_existing": True}),
+                api.get("/api/v1/search", params={"q": query}),
+            ):
+                assert (answer.status_code, answer.json()["detail"]["code"]) == (400, "description_search_unavailable")
         assert api.get("/api/v1/subscriptions").json() == []  # nothing half saved

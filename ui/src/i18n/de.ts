@@ -154,7 +154,7 @@ export const de = {
   "search.placeholder": "Sendung, Thema oder Titel suchen",
   "search.clear": "Suche leeren",
   "search.syntax": "Suchsyntax",
-  "search.syntax_intro": "Wie bei MediathekViewWeb, dazu - für Ausschlüsse. Ein Klick fügt das Beispiel an die Suche an.",
+  "search.syntax_intro": "Wie bei MediathekViewWeb, dazu - für Ausschlüsse, auch vor !, #, + und *. Ein Klick fügt das Beispiel an die Suche an.",
   "search.syntax.channel": "Sender",
   "search.syntax.topic": "Thema",
   "search.syntax.title": "Titel",

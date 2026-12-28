@@ -7,8 +7,8 @@ only the title once a topic selector is given (as MediathekViewWeb does). Case d
 as a word prefix, like the free words. Both sources understand the syntax, so subscriptions may use it too.
 
 Not in MediathekViewWeb: ``-mord`` leaves out what ``mord`` finds in topic or title (also with a topic selector),
-``-"klare sprache"`` only these whole words in this order. ``-!ard`` and ``-#tatort`` (also ``-#"rote rosen"``) do the
-same with what ``!ard`` and ``#tatort`` find.
+``-"klare sprache"`` only these whole words in this order. A selector after the hyphen (``-!ard``,
+``-#"rote rosen"``, ``-+mord``, ``-*berlin``) does the same with what the selector finds.
 """
 
 import math
@@ -17,7 +17,7 @@ from dataclasses import dataclass, fields
 
 SELECTORS = {"!": "channels", "#": "topics", "+": "titles", "*": "descriptions"}
 # An exclusion starts a word ("Ku-Damm" and "Nord - Süd" are none). Phones type „…“; an open quote runs to the end.
-_EXCLUSION = re.compile(r'(?<!\S)-([!#]?)(?:["„“”]([^"„“”]*)["„“”]?|(\S+))')
+_EXCLUSION = re.compile(r'(?<!\S)-([!#+*]?)(?:["„“”]([^"„“”]*)["„“”]?|(\S+))')
 MAX_MINUTES = 100_000  # longer than any broadcast; keeps the bound inside SQLite integers
 
 
@@ -31,13 +31,18 @@ class Query:
     descriptions: tuple[tuple[str, ...], ...] = ()
     min_seconds: int | None = None
     max_seconds: int | None = None
-    # Exclusions: where ("words" like the free words, "channels" or "topics") and what.
+    # Exclusions: where (a name of ``SELECTORS``, or "words" like the free words) and what.
     excluded: tuple[tuple[str, str], ...] = ()
     excluded_phrases: tuple[tuple[str, str], ...] = ()
 
     @property
     def empty(self) -> bool:
         return not any(getattr(self, f.name) not in ((), None) for f in fields(self))
+
+    @property
+    def needs_descriptions(self) -> bool:
+        """Whether a selector or an exclusion looks at descriptions, which may not be indexed."""
+        return bool(self.descriptions) or "descriptions" in dict(self.excluded + self.excluded_phrases)
 
 
 def _minutes(text: str) -> int | None:

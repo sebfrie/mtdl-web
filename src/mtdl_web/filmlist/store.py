@@ -200,7 +200,12 @@ def exclude_expression(q: Query, *, include_description: bool = False, scope: Sc
     phrases = [(field, " ".join(_WORD.findall(index_text(phrase)))) for field, phrase in q.excluded_phrases]
     found = [(field, _all_of((word,))) for field, word in q.excluded]
     found += [(field, f'"{phrase}"') for field, phrase in phrases if phrase]
-    columns = {"words": _COLUMNS_FOR["all" if include_description else scope], "topics": _COLUMNS_FOR["topic"]}
+    columns = {
+        "words": _COLUMNS_FOR["all" if include_description else scope],
+        "topics": "{topic}",
+        "titles": "{title}",
+        "descriptions": "{description}",
+    }
     return " OR ".join(f"{columns[field]} : {words}" for field, words in found if words and field in columns) or None
 
 
@@ -446,7 +451,7 @@ class FilmStore:
     ) -> SearchResult:
         """Newest first. An empty query lists all films. ``query`` may use the MediathekViewWeb syntax."""
         q = parse(query)
-        if (include_description or scope == "all" or q.descriptions) and not self.index_description:
+        if (include_description or scope == "all" or q.needs_descriptions) and not self.index_description:
             raise ValueError("descriptions are not indexed (MTDL_INDEX_DESCRIPTION is off)")
         expression = match_expression(q, include_description=include_description, scope=scope)
         where, params = self._conditions(q)
