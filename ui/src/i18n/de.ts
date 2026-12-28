@@ -165,6 +165,7 @@ export const de = {
   "search.syntax.either": "ARD oder ZDF",
   "search.syntax.without": "ohne dieses Wort",
   "search.syntax.without_phrase": "ohne genau diese Wörter",
+  "search.syntax.without_field": "ohne ARD, ohne Thema Tatort",
   "search.syntax_rules":
     "Verschiedene Angaben gelten zusammen. Freie Wörter suchen in Thema und Titel, mit einer #-Angabe nur im Titel. Abos verstehen die Syntax auch.",
   "search.no_description_index":

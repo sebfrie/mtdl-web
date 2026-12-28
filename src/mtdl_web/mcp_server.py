@@ -64,7 +64,7 @@ The query uses the MediathekViewWeb syntax: plain words search topic and title (
 matter); !channel (!zdf), #topic (#tatort), +title, *description, >minutes and <minutes for the length. Words after
 one selector joined by commas must all occur (#sturm,der,liebe); the same selector twice means either (!ard !zdf).
 -word leaves out films with a word starting so in topic or title, -"two words" those with exactly these words in a
-row; exclusions take no selector (not -!zdf)."""
+row; -!channel and -#topic (-#"two words") leave out a channel or topic; + * > < take no minus."""
 
 DRAFT = """\
 A subscription draft: query finds the candidates (search syntax). conditions narrow them down, all must hold, each

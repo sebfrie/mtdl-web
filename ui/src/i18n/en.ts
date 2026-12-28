@@ -167,6 +167,7 @@ export const en: Catalog = {
   "search.syntax.either": "ARD or ZDF",
   "search.syntax.without": "without this word",
   "search.syntax.without_phrase": "without exactly these words",
+  "search.syntax.without_field": "without ARD, without topic Tatort",
   "search.syntax_rules":
     "Different parts apply together. Free words search topic and title, with a # part only the title. Subscriptions understand the syntax too.",
   "search.no_description_index":

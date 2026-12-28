@@ -4,7 +4,7 @@
     {
       "name": "search",
       "write": false,
-      "description": "Search films in mtdl-web's film list.\n\nThe query uses the MediathekViewWeb syntax: plain words search topic and title (word prefixes, case does not\nmatter); !channel (!zdf), #topic (#tatort), +title, *description, >minutes and <minutes for the length. Words after\none selector joined by commas must all occur (#sturm,der,liebe); the same selector twice means either (!ard !zdf).\n-word leaves out films with a word starting so in topic or title, -\"two words\" those with exactly these words in a\nrow; exclusions take no selector (not -!zdf).",
+      "description": "Search films in mtdl-web's film list.\n\nThe query uses the MediathekViewWeb syntax: plain words search topic and title (word prefixes, case does not\nmatter); !channel (!zdf), #topic (#tatort), +title, *description, >minutes and <minutes for the length. Words after\none selector joined by commas must all occur (#sturm,der,liebe); the same selector twice means either (!ard !zdf).\n-word leaves out films with a word starting so in topic or title, -\"two words\" those with exactly these words in a\nrow; -!channel and -#topic (-#\"two words\") leave out a channel or topic; + * > < take no minus.",
       "input_schema": {
         "properties": {
           "query": {

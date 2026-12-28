@@ -195,16 +195,26 @@ def match_expression(
 def exclude_expression(q: Query, *, include_description: bool = False, scope: Scope = "topic_title") -> str | None:
     """FTS5 query for the films the exclusions leave out: a word excludes what it would find, a phrase only its whole
     words in a row. The index holds some words several times (``index_text``), so a phrase is spelled the same way.
-    None without exclusions."""
+    None if nothing is excluded in the text fields (channels: ``FilmStore._conditions``)."""
     # shortcut: a phrase needs "ß" and apostrophes as in the title, when "ss" for "ß" has to work check the text too
-    phrases = (" ".join(_WORD.findall(index_text(phrase))) for phrase in q.excluded_phrases)
-    found = [words for word in q.excluded if (words := _all_of((word,)))] + [f'"{p}"' for p in phrases if p]
-    return f"{_COLUMNS_FOR['all' if include_description else scope]} : ({' OR '.join(found)})" if found else None
+    phrases = [(field, " ".join(_WORD.findall(index_text(phrase)))) for field, phrase in q.excluded_phrases]
+    found = [(field, _all_of((word,))) for field, word in q.excluded]
+    found += [(field, f'"{phrase}"') for field, phrase in phrases if phrase]
+    columns = {"words": _COLUMNS_FOR["all" if include_description else scope], "topics": _COLUMNS_FOR["topic"]}
+    return " OR ".join(f"{columns[field]} : {words}" for field, words in found if words and field in columns) or None
 
 
 def _folded_words(text: str) -> list[str]:
     """Words as the index holds them (``search_text``)."""
     return _WORD.findall(search_text(text))
+
+
+def _named(channel: str, words: list[str], *, whole: bool = False) -> bool:
+    """Whether a channel has all ``words`` as word prefixes; ``whole``: as whole words in a row."""
+    name = _folded_words(channel)
+    if whole:
+        return f" {' '.join(words)} " in f" {' '.join(name)} "
+    return all(any(w.startswith(p) for w in name) for p in words)
 
 
 class FilmStore:
@@ -473,12 +483,16 @@ class FilmStore:
         where: list[str] = []
         params: list[object] = []
         if groups := [words for group in q.channels if (words := _folded_words(" ".join(group)))]:
-            names = [
-                name
-                for name in self.channels()
-                if any(all(any(w.startswith(p) for w in _folded_words(name)) for p in words) for words in groups)
-            ]
+            names = [name for name in self.channels() if any(_named(name, words) for words in groups)]
             where.append(f"film.channel IN ({', '.join('?' * len(names))})" if names else "0")
+            params += names
+        excluded = [(_folded_words(text), False) for at, text in q.excluded if at == "channels"]
+        excluded += [(_folded_words(text), True) for at, text in q.excluded_phrases if at == "channels"]
+        # Nothing to look for ("-!,,") excludes nothing, not everything.
+        if excluded and (
+            names := [n for n in self.channels() if any(words and _named(n, words, whole=w) for words, w in excluded)]
+        ):
+            where.append(f"film.channel NOT IN ({', '.join('?' * len(names))})")
             params += names
         if q.min_seconds is not None:
             where.append("film.duration >= ?")

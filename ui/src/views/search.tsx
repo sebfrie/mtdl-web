@@ -44,6 +44,7 @@ const SYNTAX: { example: string; label: Key; description?: true }[] = [
   { example: "!ard !zdf", label: "search.syntax.either" },
   { example: "-mord", label: "search.syntax.without" },
   { example: '-"klare sprache"', label: "search.syntax.without_phrase" },
+  { example: "-!ard -#tatort", label: "search.syntax.without_field" },
 ];
 
 // -- recent searches: a per-viewer convenience in localStorage ---------------------------------------------------------

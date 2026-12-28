@@ -26,6 +26,8 @@ Beispiele zum Einfügen.
 | `<` | höchstens so viele Minuten | `<10` |
 | `-` | ohne dieses Wort | `-mord` |
 | `-"…"` | ohne genau diese Wörter | `-"klare sprache"` |
+| `-!` | ohne diesen Sender | `-!ard` |
+| `-#` | ohne dieses Thema | `-#tatort` |
 
 Verschiedene Angaben gelten zusammen. Wörter hinter einer Angabe, mit Kommas verbunden, müssen alle vorkommen
 (`#sturm,der,liebe`). Dieselbe Angabe zweimal heißt „eines von beiden“ (`!ard !zdf`). Mit einer `#`-Angabe suchen
@@ -35,7 +37,11 @@ Ausschlüsse mit `-` gibt es nur in mtdl-web, nicht in MediathekViewWeb. `-mord`
 oder Titel fände, also auch „Mordkommission“. In Anführungszeichen zählen nur ganze Wörter, direkt hintereinander:
 `-"folge 1"` schließt „Folge 1“ aus, „Folge 10“ nicht. ß und Apostrophe gehören dort geschrieben wie im Titel. Mehrere
 Ausschlüsse gelten zusammen (`#tatort -münster -wien`). Durchsucht die Suche auch Beschreibungen, gilt das ebenso für
-Ausschlüsse. Mit den übrigen Angaben lässt sich `-` nicht verbinden: `-!ard` schließt keinen Sender aus.
+Ausschlüsse.
+
+`-!` und `-#` schließen aus, was `!` und `#` fänden: `-!zdf` auch ZDFinfo und ZDFneo, `-!"zdf"` nur Sender mit dem
+ganzen Wort. `!zdf -!zdfinfo` sucht bei allen ZDF-Sendern außer ZDFinfo, `-#sturm,der,liebe` und `-#"rote rosen"` gehen
+auch. Mit `+`, `*`, `>` und `<` lässt sich `-` nicht verbinden.
 
 ## Filter
 

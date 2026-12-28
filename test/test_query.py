@@ -47,11 +47,18 @@ def test_exclusions() -> None:
         words=("mord",),
         topics=(("tatort",),),
         min_seconds=4800,
-        excluded=("münster",),
-        excluded_phrases=("klare sprache",),
+        excluded=(("words", "münster"),),
+        excluded_phrases=(("words", "klare sprache"),),
     )
-    assert parse("-„klare sprache“ mord").excluded_phrases == ("klare sprache",)  # as phones type it
-    assert parse('mord -"klare spr') == Query(words=("mord",), excluded_phrases=("klare spr",))  # still typing
+    assert parse('!zdf -!ZDFinfo -#sturm,der,liebe -#"Rote Rosen" -!"zdf"') == Query(
+        channels=(("zdf",),),
+        excluded=(("channels", "zdfinfo"), ("topics", "sturm,der,liebe")),
+        excluded_phrases=(("topics", "rote rosen"), ("channels", "zdf")),
+    )
+    assert parse("-„klare sprache“ mord").excluded_phrases == (("words", "klare sprache"),)  # as phones type it
+    assert parse('mord -"klare spr') == Query(
+        words=("mord",), excluded_phrases=(("words", "klare spr"),)
+    )  # still typing
     # a hyphen inside a word or on its own excludes nothing, neither do empty quotes
     assert parse('ku-damm nord - süd -"" -" "') == Query(words=("ku-damm", "nord", "-", "süd"))
 
@@ -81,9 +88,10 @@ def _oracle(films: list[Film], text: str) -> set[int]:
             continue
         if q.max_seconds is not None and (f.duration is None or f.duration > q.max_seconds):
             continue
-        if any(_has(f"{f.topic} {f.title}", (word,)) for word in q.excluded):
+        places = {"words": (f.topic, f.title), "channels": (f.channel,), "topics": (f.topic,)}
+        if any(_has(" ".join(places[at]), (word,)) for at, word in q.excluded):
             continue
-        if any(_has_phrase(field, phrase) for phrase in q.excluded_phrases for field in (f.topic, f.title)):
+        if any(_has_phrase(text, phrase) for at, phrase in q.excluded_phrases for text in places[at]):
             continue
         hits.add(f.id)
     return hits
@@ -119,6 +127,13 @@ QUERIES = [
     'werwölfe -"folge 1"',
     '-"die größten rätsel der geschichte" werwölfe',
     '#das,gipfeltreffen -"jetzt wird\'s deep" -gesüßte',
+    "gipfeltreffen -!mdr -!3sat",
+    "!zdf -!zdfinfo",
+    'gipfeltreffen -!"zdf"',
+    "-!arte.de",
+    "gipfeltreffen -#das,gipfeltreffen -!phoenix",
+    'gipfeltreffen -#"das gipfeltreffen"',
+    '-#"die größten rätsel der geschichte" werwölfe -folge',
 ]
 
 
@@ -152,6 +167,23 @@ def test_what_exclusions_leave_out(store: FilmStore) -> None:
     # exclusions look where the search looks
     assert not titles("#gipfeltreffen -gipfeltreffen") and titles("+folge -werwölfe", "title")
     assert len(titles("gipfeltreffen -sträter", "all")) < len(titles("gipfeltreffen -sträter"))
+
+
+def test_channels_and_topics_can_be_left_out(store: FilmStore) -> None:
+    def seen(query: str) -> tuple[set[str], set[str]]:
+        films = store.search(query, limit=1000).films
+        return {f.channel for f in films}, {f.topic for f in films}
+
+    everything = seen("")
+    assert {"ZDF", "ZDFinfo"} <= seen("!zdf")[0]
+    assert seen("-!zdf")[0] == everything[0] - seen("!zdf")[0]  # as "!zdf", so without ZDFinfo too
+    assert "ZDFinfo" in seen('!zdf -!"zdf"')[0] and "ZDF" not in seen('!zdf -!"zdf"')[0]
+    assert seen('-#"das gipfeltreffen"')[1] == everything[1] - {"Das Gipfeltreffen"}
+    assert store.search("gipfeltreffen -#das,gipfeltreffen").total < store.search("gipfeltreffen").total
+    # an unknown channel or nothing to look for excludes nothing, not everything
+    assert store.search('-!nonsense -!"nonsense" -!,, -!"-" -#,, -#"-"').total == 220
+    # only the topic counts: a title that names it stays
+    assert any("Gipfeltreffen" in f.title for f in store.search("-#gipfeltreffen", limit=1000).films)
 
 
 def test_descriptions_need_their_index(tmp_path: Path) -> None:
